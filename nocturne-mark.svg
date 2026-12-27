@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 64" fill="none">
+  <defs>
+    <linearGradient id="staff" x1="4" y1="50" x2="66" y2="13" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#bfa16c" stop-opacity=".34"/>
+      <stop offset=".42" stop-color="#d8b879" stop-opacity=".86"/>
+      <stop offset="1" stop-color="#ebd19b" stop-opacity=".72"/>
+    </linearGradient>
+    <linearGradient id="notes" x1="14" y1="51" x2="54" y2="10" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#bc985b"/><stop offset=".55" stop-color="#f3d6a0"/><stop offset="1" stop-color="#d0ad6b"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#staff)" stroke-width="1.2" stroke-linecap="round">
+    <path d="M4 26 C22 22 32 37 47 27 C56 21 60 17 64 15"/>
+    <path d="M4 31 C22 27 32 42 47 32 C56 26 60 22 64 20"/>
+    <path d="M4 36 C22 32 32 47 47 37 C56 31 60 27 64 25"/>
+    <path d="M4 41 C22 37 32 52 47 42 C56 36 60 32 64 30"/>
+    <path d="M4 46 C22 42 32 57 47 47 C56 41 60 37 64 35"/>
+  </g>
+  <g fill="url(#notes)">
+    <ellipse cx="25" cy="44" rx="7.1" ry="4.6" transform="rotate(-22 25 44)"/>
+    <ellipse cx="46" cy="31" rx="7.1" ry="4.6" transform="rotate(-22 46 31)"/>
+    <path d="M30.5 44V19.4L51.5 8.3V31H48.8V14.3L33.1 22.6V44z"/>
+    <path d="M30.5 19.4 51.5 8.3v5.5L30.5 25z"/>
+  </g>
+</svg>

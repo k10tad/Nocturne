@@ -96,3 +96,16 @@ button.icon.close:focus-visible svg{filter:none;color:var(--turq)}
 .play-main:focus,.play-main:focus-visible{outline:none;box-shadow:none}
 .play-main:focus-visible{background:#e6cf9a}
 .empty .empty-icon{border:0;border-radius:0}
+
+/* Local, first-run preferred name. Same calm palette as the player. */
+#profileDialog{inset:0;margin:auto;width:min(calc(100% - 42px),420px);height:fit-content;max-height:calc(100dvh - 38px);border-radius:17px;padding:25px 23px 22px;background:radial-gradient(ellipse at 50% 0%,#233e4d,#12212e 60%);border:1px solid #526c75;overflow-y:auto}
+#profileDialog::backdrop{background:#030b13d6;backdrop-filter:blur(6px)}
+.profile-inner .profile-mark{width:62px;height:62px;display:block;margin:0 0 6px}
+.profile-inner h2{font-size:29px;line-height:1.4;margin:4px 0 12px}
+.profile-inner #profileIntro{font-size:15px;line-height:1.8}
+.profile-inner .field{margin-top:19px}
+.profile-inner .field input{font-size:16px}
+.profile-inner .profile-actions{margin:15px 0 12px}
+.profile-inner .profile-actions button{white-space:normal;min-height:46px}
+.profile-error{color:#efb2a8;font-size:14px}
+.profile-cancel{display:block;min-height:36px;color:var(--muted);font-size:14px;margin:0 auto 9px;padding:5px 12px}

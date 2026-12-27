@@ -96,7 +96,7 @@ const NocturneMedia=(()=>{
  function mediaURL(handle,base){
   if(!(handle instanceof Handle))return null;
   const controller=globalThis.navigator?.serviceWorker?.controller;
-  if(!controller||!controller.scriptURL.includes('v=1.6.1'))return null;
+  if(!controller||!controller.scriptURL.includes('v=1.7.0'))return null;
   return new URL('__nocturne_media__/'+encodeURIComponent(handle.key),base).href;
  }
  async function serve(req,scope){
