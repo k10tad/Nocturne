@@ -2,13 +2,38 @@
    Legacy Blob records are retained in their original stores for recovery. */
 'use strict';
 const NocturneMedia=(()=>{
- const CHUNK=1024*1024,VERSION=2,TRACKS='tracks2',COLLECTIONS='collections2',INFO='mediaInfo',PARTS='mediaParts',META='mediaMeta';
+ const CHUNK=1024*1024,VERSION=3,TRACKS='tracks2',COLLECTIONS='collections2',INFO='mediaInfo',PARTS='mediaParts',META='mediaMeta';
  const dbName=path=>'nocturne-library:'+path;
  const request=req=>new Promise((res,rej)=>{req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error||new Error('保存データを読み取れない。'))});
  function open(path){return new Promise((res,rej)=>{const r=indexedDB.open(dbName(path),VERSION);r.onupgradeneeded=()=>{const d=r.result;for(const n of ['tracks','collections',TRACKS,COLLECTIONS,INFO,META])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:n===INFO||n===META?'key':'id'});if(!d.objectStoreNames.contains(PARTS))d.createObjectStore(PARTS,{keyPath:['key','index']})};r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>d.close();res(d)};r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('Nocturneを開いている他のタブを閉じてから、もう一度開いてくれ。'))})}
  function write(db,names,fn){return new Promise((res,rej)=>{const tx=db.transaction(names,'readwrite');tx.oncomplete=()=>res();tx.onabort=()=>rej(tx.error||new Error('保存を中止した。'));tx.onerror=()=>{};try{fn(tx)}catch(e){tx.abort();rej(e)}})}
  const all=(db,name)=>request(db.transaction(name).objectStore(name).getAll());
  const get=(db,name,key)=>request(db.transaction(name).objectStore(name).get(key));
+ const keys=(db,name)=>request(db.transaction(name).objectStore(name).getAllKeys());
+ // Version 3 fences older writers. Browsers without cross-context Web Locks
+ // retain unused bytes instead of risking removal during concurrent staging.
+ function exclusive(db,fn){
+  const locks=globalThis.navigator?.locks;
+  return locks&&typeof locks.request==='function'?locks.request('nocturne-media:'+db.name,{mode:'exclusive'},()=>fn(true)):fn(false);
+ }
+ async function protectedKeys(db){
+  const out=new Set();
+  for(const records of await Promise.all([all(db,TRACKS),all(db,COLLECTIONS),all(db,'tracks'),all(db,'collections')]))
+   for(const r of records)for(const f of ['audio','art']){const v=r[f];if(v?.kind==='nocturne-bytes-v1'&&typeof v.key==='string')out.add(v.key)}
+  return out;
+ }
+ async function recover(db){
+  return exclusive(db,async locked=>{
+   if(!locked)return null;
+   const live=await protectedKeys(db),ids=await keys(db,INFO),parts=await keys(db,PARTS),orphans=new Set();
+   const validKey=k=>typeof k==='string'&&/^[a-zA-Z0-9-]{5,100}$/.test(k);
+   const info=ids.filter(k=>validKey(k)&&!live.has(k));
+   const chunks=parts.filter(k=>Array.isArray(k)&&k.length===2&&validKey(k[0])&&Number.isInteger(k[1])&&k[1]>=0&&!live.has(k[0]));
+   for(const k of info)orphans.add(k);for(const k of chunks)orphans.add(k[0]);
+   if(orphans.size)await write(db,[INFO,PARTS],tx=>{const i=tx.objectStore(INFO),p=tx.objectStore(PARTS);for(const k of info)i.delete(k);for(const k of chunks)p.delete(k)});
+   return orphans.size;
+  });
+ }
  const isRef=x=>!!x&&x.kind==='nocturne-bytes-v1'&&typeof x.key==='string'&&Number.isSafeInteger(x.size)&&x.size>0&&typeof x.type==='string';
  function normalize(i,size){const n=Number(i);return Number.isNaN(n)?0:n<0?Math.max(0,size+Math.trunc(n)):Math.min(size,Math.trunc(n))}
  class Handle{
@@ -34,8 +59,11 @@ const NocturneMedia=(()=>{
  }
  async function remove(db,ref){if(!isRef(ref))return;await write(db,[INFO,PARTS],tx=>{tx.objectStore(INFO).delete(ref.key);for(let i=0;i*CHUNK<ref.size;i++)tx.objectStore(PARTS).delete([ref.key,i])})}
  async function save(db,source){
-  if(source instanceof Handle)return source.ref;
-  if(isRef(source))return source;
+  if(source instanceof Handle||isRef(source)){
+   const ref=source instanceof Handle?source.ref:source,stored=await get(db,INFO,ref.key);
+   if(!isRef(stored)||stored.size!==ref.size||stored.type!==ref.type)throw new Error('保存データが更新された。再読み込みしてから試してくれ。');
+   return ref;
+  }
   if(!source||typeof source.slice!=='function'||!Number.isSafeInteger(source.size)||source.size<=0)throw new Error('音源か画像を読み取れない。');
   const ref={kind:'nocturne-bytes-v1',key:crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2),size:source.size,type:source.type||'application/octet-stream'};
   try{
@@ -56,7 +84,8 @@ const NocturneMedia=(()=>{
   return out
  }
  // Migration preserves the entire original database; it never clears or changes legacy stores.
- async function migrate(db,progress=()=>{}){
+ async function migrate(db,progress=()=>{}){return exclusive(db,()=>migrateInner(db,progress))}
+ async function migrateInner(db,progress){
   if(await get(db,META,'migration-v2'))return;
   const existingT=new Set((await all(db,TRACKS)).map(t=>t.id)),existingC=new Set((await all(db,COLLECTIONS)).map(c=>c.id));
   for(const [old,target,existing] of [['tracks',TRACKS,existingT],['collections',COLLECTIONS,existingC]]){
@@ -67,7 +96,8 @@ const NocturneMedia=(()=>{
   }
   await write(db,[META],tx=>tx.objectStore(META).put({key:'migration-v2',done:true}));
  }
- async function retryLegacy(db,progress=()=>{}){
+ async function retryLegacy(db,progress=()=>{}){return exclusive(db,()=>retryLegacyInner(db,progress))}
+ async function retryLegacyInner(db,progress){
   let restored=0;for(const [old,target] of [['tracks',TRACKS],['collections',COLLECTIONS]]){
    const records=await all(db,target),prior=new Map((await all(db,old)).map(r=>[r.id,r]));let n=0;
    for(const r of records){progress(++n,records.length);let changed=false;const created=[],v={...r};const original=prior.get(r.id);if(!original)continue;
@@ -81,22 +111,21 @@ const NocturneMedia=(()=>{
  let chain=Promise.resolve();
  // Stage media first; only when all parts are durable, atomically update metadata.
  function mutate(db,fn){
-  const task=async()=>{
+  const task=()=>exclusive(db,async locked=>{
    const ops=[],created=[],prepared=[];let committed=false;const wrap=name=>({put:value=>ops.push({name,op:'put',value}),delete:id=>ops.push({name,op:'delete',id}),clear:()=>ops.push({name,op:'clear'})});
    fn(wrap(TRACKS),wrap(COLLECTIONS));
    try{for(const op of ops){if(op.op==='put')prepared.push({...op,value:await persist(db,op.value,created)});else prepared.push(op)}
     const oldRefs=new Map();const snapshots=await Promise.all([all(db,TRACKS),all(db,COLLECTIONS)]);for(const records of snapshots)for(const r of records)for(const f of ['audio','art'])if(isRef(r[f]))oldRefs.set(r[f].key,r[f]);
     await write(db,[TRACKS,COLLECTIONS],tx=>{for(const o of prepared){const s=tx.objectStore(o.name);if(o.op==='put')s.put(o.value);else if(o.op==='delete')s.delete(o.id);else s.clear()}});committed=true;
     // Only delete bytes formerly referenced by this library and no longer used.
-    const live=new Set();for(const records of await Promise.all([all(db,TRACKS),all(db,COLLECTIONS)]))for(const r of records)for(const f of ['audio','art'])if(isRef(r[f]))live.add(r[f].key);
-    for(const ref of oldRefs.values())if(!live.has(ref.key))await remove(db,ref).catch(()=>{});
+    if(locked){const live=await protectedKeys(db);for(const ref of oldRefs.values())if(!live.has(ref.key))await remove(db,ref).catch(()=>{});}
    }catch(e){if(committed){console.warn('Unused media cleanup skipped',e);return}for(const ref of created)await remove(db,ref).catch(()=>{});throw e}
-  };const result=chain.then(task);chain=result.catch(()=>{});return result;
+  });const result=chain.then(task);chain=result.catch(()=>{});return result;
  }
  function mediaURL(handle,base){
   if(!(handle instanceof Handle))return null;
   const controller=globalThis.navigator?.serviceWorker?.controller;
-  if(!controller||!controller.scriptURL.includes('v=1.7.0'))return null;
+  if(!controller||!controller.scriptURL.includes('v=1.7.1'))return null;
   return new URL('__nocturne_media__/'+encodeURIComponent(handle.key),base).href;
  }
  async function serve(req,scope){
@@ -116,5 +145,5 @@ const NocturneMedia=(()=>{
    return new Response(new Blob(arrays,{type:ref.type}),{status,headers});
   }finally{db.close()}
  }
- return {open,all,get,write,migrate,retryLegacy,list,mutate,blob,mediaURL,serve,Handle,TRACKS,COLLECTIONS,INFO,PARTS,META,isRef};
+ return {open,all,get,write,migrate,retryLegacy,recover,list,mutate,blob,mediaURL,serve,Handle,TRACKS,COLLECTIONS,INFO,PARTS,META,isRef};
 })();

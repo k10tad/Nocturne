@@ -1,7 +1,7 @@
-importScripts('./media-store.js?v=1.7.0-3');
+importScripts('./media-store.js?v=1.7.1-1');
 const PREFIX='nocturne-shell:'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+'v1.7.0-3';
-const ASSETS=['./','./index.html','./style.css?v=1.7.0-3','./tags.js?v=1.7.0-3','./lyrics.js?v=1.7.0-3','./album-zip.js?v=1.7.0-3','./constellation.js?v=1.7.0-3','./media-store.js?v=1.7.0-3','./app.js?v=1.7.0-3','./manifest.webmanifest?v=1.7.0-3','./nocturne-mark.svg?v=1.7.0-3','./icon.svg','./icon-180.png?v=1.7.0-3','./icon-192.png?v=1.7.0-3','./icon-512.png?v=1.7.0-3'];
+const CACHE=PREFIX+'v1.7.1-1';
+const ASSETS=['./','./index.html','./style.css?v=1.7.1-1','./tags.js?v=1.7.1-1','./lyrics.js?v=1.7.1-1','./album-zip.js?v=1.7.1-1','./constellation.js?v=1.7.1-1','./media-store.js?v=1.7.1-1','./app.js?v=1.7.1-1','./manifest.webmanifest?v=1.7.1-1','./nocturne-mark.svg?v=1.7.1-1','./icon.svg','./icon-180.png?v=1.7.1-1','./icon-192.png?v=1.7.1-1','./icon-512.png?v=1.7.1-1'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const urlPath=new URL(e.request.url);if(urlPath.origin===self.location.origin&&urlPath.pathname.startsWith(new URL(self.registration.scope).pathname+'__nocturne_media__/')&&['GET','HEAD'].includes(e.request.method)){e.respondWith(NocturneMedia.serve(e.request,self.registration.scope).catch(()=>new Response(null,{status:503})));return}if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin||e.request.headers.has('range'))return;if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('./index.html')));return}const url=new URL(e.request.url);if(!ASSETS.some(x=>new URL(x,self.location).pathname===url.pathname))return;e.respondWith(caches.match(e.request).then(c=>c||fetch(e.request)))});
